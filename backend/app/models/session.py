@@ -1,6 +1,6 @@
 from datetime import datetime, date
 
-from sqlalchemy import DateTime, Float, ForeignKey, Integer, String, func
+from sqlalchemy import Index, DateTime, Float, ForeignKey, Integer, String, func
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database import Base
@@ -39,6 +39,7 @@ class WorkoutSession(Base):
 
 class WorkoutExercise(Base):
     __tablename__ = "workout_exercises"
+    __table_args__ = (Index("ix_exercise_order", "session_id", "exercise_order"),)
 
     id: Mapped[int] = mapped_column(primary_key=True)
 
@@ -73,6 +74,7 @@ class WorkoutExercise(Base):
 
 class WorkoutSet(Base):
     __tablename__ = "workout_sets"
+    __table_args__ = (Index("ix_set_order", "workout_exercise_id", "set_number"),)
 
     id: Mapped[int] = mapped_column(primary_key=True)
 

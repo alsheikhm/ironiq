@@ -81,3 +81,13 @@ def get_analytics_summary(sessions=Depends(get_sessions)):
         best_estimated_1rm=(best_estimated_1rm),
         personal_records=(personal_records),
     )
+
+
+@router.get("/dashboard")
+def dashboard(sessions=Depends(get_sessions)):
+    from app.schemas.session import WorkoutSessionResponse
+
+    return {
+        "stats": get_analytics_summary(sessions),
+        "rows": [WorkoutSessionResponse.model_validate(row) for row in sessions],
+    }

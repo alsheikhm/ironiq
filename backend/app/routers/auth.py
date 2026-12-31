@@ -19,12 +19,12 @@ COOKIE = "ironiq_session"
 
 class Credentials(BaseModel):
     username: str = Field(pattern=r"^[a-zA-Z0-9_]{3,32}$")
-    password: str = Field(min_length=12, max_length=128)
+    password: str = Field(pattern=r"\S", min_length=12, max_length=128)
 
 
 class Profile(BaseModel):
-    model_config = ConfigDict(str_strip_whitespace=True, from_attributes=True)
-    display_name: str = Field(min_length=1, max_length=60)
+    model_config = ConfigDict(str_strip_whitespace=True, from_attributes=True, allow_inf_nan=False)
+    display_name: str = Field(pattern=r"^[^\x00]+$", min_length=1, max_length=60)
     increment: float = Field(ge=0.5, le=10, multiple_of=0.5)
 
 

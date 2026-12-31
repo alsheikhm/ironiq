@@ -20,12 +20,16 @@ router = APIRouter(prefix="/api/recommendations", tags=["recommendations"])
 def get_recommendation(
     exercise: str, sessions=Depends(get_sessions), user=Depends(current_user)
 ):
+    return plan(exercise, sessions, user.increment)
+
+
+def plan(exercise, sessions, increment):
     history = []
     for session in reversed(sessions):
         sets = [
             s
             for ex in session.exercises
-            if ex.exercise.lower() == exercise.strip().lower()
+            if ex.exercise.strip().lower() == exercise.strip().lower()
             for s in ex.sets
         ]
         if not sets:
@@ -41,14 +45,16 @@ def get_recommendation(
         )
     if not history:
         raise HTTPException(404, "No sessions for this exercise.")
+    weight = calculate_recommended_weight(top.weight, top.rpe, increment)
+    reason = build_recommendation_reason(top.rpe)
+    if weight == top.weight and (top.rpe <= 8 or top.rpe > 9):
+        reason = "Hold this weight because the adjustment would exceed the supported range."
     return dict(
         exercise=exercise,
         current_weight=top.weight,
         reps=top.reps,
         rpe=top.rpe,
-        reason=build_recommendation_reason(top.rpe),
-        recommended_weight=calculate_recommended_weight(
-            top.weight, top.rpe, user.increment
-        ),
+        reason=reason,
+        recommended_weight=weight,
         forecast=forecast(history),
     )

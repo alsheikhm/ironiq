@@ -19,6 +19,7 @@ class Forecast(BaseModel):
     test_size: int | None = None
     mae: float | None = None
     rmse: float | None = None
+    baseline_rmse: float | None = None
     baseline_mae: float | None = None
 
 

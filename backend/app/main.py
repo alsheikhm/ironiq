@@ -1,12 +1,20 @@
 from pathlib import Path
 from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy import text
-from app.database import engine
-from app.routers import auth, analytics, sessions, recommendations
+from app.database import engine, settings
+from app.routers import auth, analytics, sessions, demo, recommendations
 
 app = FastAPI(title="IronIQ API")
+
+
+@app.exception_handler(RequestValidationError)
+async def validation_error(request, exc):
+    # Never echo passwords, notes or invalid numeric payloads.
+    details = [dict(loc=e["loc"], msg=e["msg"]) for e in exc.errors()]
+    return JSONResponse({"detail": details}, 422)
 
 
 @app.middleware("http")
@@ -23,8 +31,15 @@ async def protect(request: Request, call_next):
     return response
 
 
-for module in (auth, sessions, analytics, recommendations):
-    app.include_router(module.router)
+app.include_router(demo.router)
+if not settings.demo_only:
+    for module in (auth, sessions, analytics, recommendations):
+        app.include_router(module.router)
+
+
+@app.get("/api/config")
+def config():
+    return {"demo_only": settings.demo_only}
 
 
 @app.get("/health")
@@ -39,6 +54,7 @@ if (dist / "index.html").is_file():
     app.mount("/assets", StaticFiles(directory=dist / "assets"))
 
     @app.get("/", include_in_schema=False)
+    @app.get("/demo", include_in_schema=False)
     @app.get("/dashboard", include_in_schema=False)
     @app.get("/profile", include_in_schema=False)
     @app.get("/workouts/{path:path}", include_in_schema=False)

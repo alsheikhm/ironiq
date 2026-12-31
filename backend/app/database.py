@@ -7,6 +7,7 @@ from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
 
 class Settings(BaseSettings):
     database_url: str
+    demo_only: bool = False
     secure_cookie: bool = False
 
     model_config = SettingsConfigDict(env_file=".env")
@@ -16,7 +17,7 @@ settings = Settings()
 
 
 url = settings.database_url.replace("postgresql://", "postgresql+psycopg://", 1)
-engine = create_engine(url, pool_pre_ping=True)
+engine = create_engine(url, pool_pre_ping=True, hide_parameters=True)
 
 
 SessionLocal = sessionmaker(

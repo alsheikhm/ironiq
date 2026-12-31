@@ -29,7 +29,7 @@ def test_forecast():
 @pytest.mark.skipif(
     not os.getenv("TEST_DATABASE_URL"), reason="requires migrated test database"
 )
-def test_lifecycle():
+def test_lifecycle(monkeypatch):
     from fastapi.testclient import TestClient
     from sqlalchemy import create_engine
     from sqlalchemy.orm import Session
@@ -64,7 +64,15 @@ def test_lifecycle():
                     ).status_code
                     == 403
                 )
-                assert a.post("/api/auth/register", json=creds).status_code == 201
+                for bad in [dict(username="a!"), dict(password="secret"), dict(password=" " * 12)]:
+                    error = a.post("/api/auth/register", json={**creds, **bad})
+                    assert error.status_code == 422 and "secret" not in error.text
+                created = a.post("/api/auth/register", json=creds)
+                assert created.status_code == 201
+                cookie = created.headers["set-cookie"].lower()
+                assert "httponly" in cookie and "samesite=lax" in cookie
+                assert b.post("/api/auth/login", json={**creds, "password": uuid4().hex}).status_code == 401
+                assert b.get("/api/analytics/dashboard").status_code == 401
                 assert b.post("/api/auth/register", json=creds).status_code == 409
                 assert (
                     b.post(
@@ -93,11 +101,38 @@ def test_lifecycle():
                 assert a.put(path, json=data).json()["name"] == "Edited"
                 assert len(a.get(path).json()["exercises"][0]["sets"]) == 2
                 assert a.get("/api/analytics/summary").json()["weekly_volume"] == 2380
+                assert b.get("/api/analytics/dashboard").json()["rows"] == []
+                assert a.put("/api/auth/me", json=dict(display_name="Alex", increment=2.5)).status_code == 200
+                assert a.get(rec).json()["recommended_weight"] == 187.5
+                from datetime import date
+                monkeypatch.setattr("app.routers.analytics.today", lambda: date(2025, 3, 10))
+                monday = {**data, "workout_date": "2025-03-10"}
+                assert a.put(path, json=monday).status_code == 200
+                tie = dict(exercise=" bench PRESS ", sets=[dict(weight=185, reps=8, rpe=10)])
+                newer = a.post(url, json={**monday, "exercises": [exercise, tie]}).json()
+                assert a.get(url).json()[0]["id"] == newer["id"]
+                assert a.get(rec).json()["recommended_weight"] == 182.5
+                assert a.get(rec).json()["forecast"]["sessions"] == 2
+                assert a.get("/api/analytics/summary").json()["weekly_volume"] == 6240
+                other = url + "/" + str(newer["id"])
+                a.put(other, json={**monday, "workout_date": "2025-03-09"})
+                assert a.get("/api/analytics/summary").json()["weekly_volume"] == 2380
+                assert a.get(rec).json()["recommended_weight"] == 187.5
+                assert a.delete(other).status_code == 204
+                assert a.get(rec).json()["forecast"]["sessions"] == 1
+                from app.routers.auth import COOKIE, digest
+                from app.models import Login
+                from sqlalchemy import update
+                conn.execute(update(Login).where(Login.digest == digest(a.cookies[COOKIE])).values(expires=1))
+                assert a.get(path).status_code == 401
+                assert a.post("/api/auth/login", json=creds).status_code == 200
                 a.post("/api/auth/logout")
                 assert a.get(path).status_code == 401
                 assert a.post("/api/auth/login", json=creds).status_code == 200
                 assert a.delete(path).status_code == 204
                 assert a.get(url).json() == []
+                assert a.get(rec).status_code == 404
+                assert a.get("/api/analytics/summary").json()["personal_records"] == []
         finally:
             app.dependency_overrides.clear()
             transaction.rollback()

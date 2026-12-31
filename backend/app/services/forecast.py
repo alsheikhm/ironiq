@@ -1,5 +1,7 @@
 """One example per exercise per session, in chronological order."""
 
+from math import isfinite
+
 MIN_HISTORY = 20
 
 
@@ -19,7 +21,11 @@ def forecast(history):
     from sklearn.pipeline import make_pipeline
     from sklearn.preprocessing import StandardScaler
 
-    frame = pd.DataFrame(history)
+    frame = pd.DataFrame(history, columns=["date", "best", "volume", "effort"])
+    if frame.isna().any().any() or not all(
+        isfinite(x) for x in frame[["best", "volume", "effort"]].to_numpy().flat
+    ):
+        return result
     frame["mean3"] = frame.best.rolling(3).mean()
     frame["change"] = frame.best.diff()
     frame["gap"] = frame.date.map(lambda day: day.toordinal()).diff()
@@ -39,11 +45,12 @@ def forecast(history):
         mae=round(mae, 2),
         rmse=round(mean_squared_error(actual, predicted) ** 0.5, 2),
         baseline_mae=round(naive, 2),
+        baseline_rmse=round(mean_squared_error(actual, baseline) ** 0.5, 2),
         test_size=len(actual),
     )
     if mae < naive:
         model.fit(x, y)
         value = history[-1]["best"] + float(model.predict(features.tail(1))[0])
-        if value > 0:
+        if isfinite(value) and round(value, 1) > 0:
             result.update(method="ridge regression", estimate=round(value, 1))
     return result
