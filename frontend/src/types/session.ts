@@ -11,12 +11,12 @@ export interface WorkoutExerciseCreate {
 
 export interface WorkoutSessionCreate {
   name: string;
+  notes: string;
+  workout_date: string;
   exercises: WorkoutExerciseCreate[];
 }
 
-
-export interface WorkoutSet
-  extends WorkoutSetCreate {
+export interface WorkoutSet extends WorkoutSetCreate {
   id: number;
   set_number: number;
   training_volume: number;
@@ -33,6 +33,8 @@ export interface WorkoutExercise {
 export interface WorkoutSession {
   id: number;
   name: string;
+  notes: string;
+  workout_date: string;
   created_at: string;
   exercises: WorkoutExercise[];
 }

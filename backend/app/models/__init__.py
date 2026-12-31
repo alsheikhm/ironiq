@@ -1,3 +1,4 @@
+from app.models.user import User, Login
 from app.models.session import (
     WorkoutExercise,
     WorkoutSession,
@@ -6,6 +7,8 @@ from app.models.session import (
 
 
 __all__ = [
+    "User",
+    "Login",
     "WorkoutSession",
     "WorkoutExercise",
     "WorkoutSet",

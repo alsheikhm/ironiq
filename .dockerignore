@@ -1,0 +1,16 @@
+**
+!frontend/
+!frontend/**
+!backend/
+!backend/**
+**/.env*
+**/.venv
+**/node_modules
+**/dist
+**/__pycache__
+**/.pytest_cache
+**/*.dump
+**/*.sql
+
+**/.ironiq-private
+**/.DS_Store

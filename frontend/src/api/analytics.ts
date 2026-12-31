@@ -1,20 +1,12 @@
+import { request } from "./client";
 import type { AnalyticsSummary } from "../types/analytics";
+import type { Recommendation } from "../types/recommendation";
+import type { WorkoutSession } from "../types/session";
 
-
-const API_BASE_URL = import.meta.env.VITE_API_BASE_URL;
-
-
-export async function getAnalyticsSummary():
-  Promise<AnalyticsSummary> {
-  const response = await fetch(
-    `${API_BASE_URL}/api/analytics/summary`
-  );
-
-  if (!response.ok) {
-    throw new Error(
-      "Failed to load workout analytics."
-    );
-  }
-
-  return response.json();
+interface Overview {
+  stats: AnalyticsSummary;
+  rows: WorkoutSession[];
+  plans?: Record<string, Recommendation>;
 }
+export const overview = () => request<Overview>("analytics/dashboard");
+export const demoOverview = () => request<Overview>("demo");
