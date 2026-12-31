@@ -187,7 +187,9 @@ export default function App() {
       window.removeEventListener("signedout", expired);
     };
   }, []);
-  useEffect(() => { window.scrollTo(0, 0); }, [pathname]);
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, [pathname]);
   if (user === undefined) return <main>{error || "Opening IronIQ…"}</main>;
   if (!user)
     return (
