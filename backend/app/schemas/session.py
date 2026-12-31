@@ -1,64 +1,68 @@
-from datetime import datetime
+from datetime import date, datetime
+from zoneinfo import ZoneInfo
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-from pydantic import BaseModel, ConfigDict, Field
+
+def today():
+    return datetime.now(ZoneInfo("America/Chicago")).date()
 
 
-class WorkoutSetCreate(BaseModel):
-    weight: float = Field(gt=0)
+class Input(BaseModel):
+    model_config = ConfigDict(
+        str_strip_whitespace=True, allow_inf_nan=False, extra="forbid"
+    )
+
+
+class WorkoutSetCreate(Input):
+    weight: float = Field(gt=0, le=10000, multiple_of=0.5)
     reps: int = Field(gt=0, le=100)
-    rpe: float = Field(ge=1, le=10)
+    rpe: float = Field(ge=1, le=10, multiple_of=0.5)
 
 
-class WorkoutExerciseCreate(BaseModel):
-    exercise: str = Field(
-        min_length=1,
-        max_length=100,
-    )
-
-    sets: list[WorkoutSetCreate] = Field(
-        min_length=1,
-    )
+class WorkoutExerciseCreate(Input):
+    exercise: str = Field(min_length=1, max_length=100)
+    sets: list[WorkoutSetCreate] = Field(min_length=1, max_length=50)
 
 
-class WorkoutSessionCreate(BaseModel):
-    name: str = Field(
-        min_length=1,
-        max_length=100,
-    )
+class WorkoutSessionCreate(Input):
+    name: str = Field(min_length=1, max_length=100)
+    workout_date: date = Field(default_factory=today)
+    notes: str = Field(default="", max_length=2000)
+    exercises: list[WorkoutExerciseCreate] = Field(min_length=1, max_length=40)
 
-    exercises: list[WorkoutExerciseCreate] = Field(
-        min_length=1,
-    )
+    @field_validator("workout_date")
+    @classmethod
+    def check_date(cls, value):
+        if value > today():
+            raise ValueError("Choose today or a previous date (Chicago time).")
+        return value
 
 
-class WorkoutSetResponse(WorkoutSetCreate):
+class Output(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+
+class WorkoutSetResponse(Output):
     id: int
     set_number: int
+    weight: float
+    reps: int
+    rpe: float
     training_volume: float
     estimated_1rm: float
 
-    model_config = ConfigDict(
-        from_attributes=True,
-    )
 
-
-class WorkoutExerciseResponse(BaseModel):
+class WorkoutExerciseResponse(Output):
     id: int
     exercise: str
     exercise_order: int
     sets: list[WorkoutSetResponse]
 
-    model_config = ConfigDict(
-        from_attributes=True,
-    )
 
-
-class WorkoutSessionResponse(BaseModel):
+class WorkoutSessionResponse(Output):
     id: int
     name: str
     created_at: datetime
+    workout_date: date
+    notes: str
     exercises: list[WorkoutExerciseResponse]
-
-    model_config = ConfigDict(
-        from_attributes=True,
-    )

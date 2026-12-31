@@ -1,14 +1,17 @@
 def calculate_recommended_weight(
     current_weight: float,
     rpe: float,
+    increment: float = 5,
 ) -> float:
     if rpe <= 8:
-        return round(current_weight + 5, 1)
+        return round(current_weight + increment, 1)
 
     if rpe <= 9:
         return round(current_weight, 1)
 
-    return round(max(current_weight - 5, 0), 1)
+    return round(
+        current_weight - increment if current_weight > increment else current_weight, 1
+    )
 
 
 def build_recommendation_reason(

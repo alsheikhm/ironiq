@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import datetime, date
 
 from sqlalchemy import DateTime, Float, ForeignKey, Integer, String, func
 from sqlalchemy.orm import Mapped, mapped_column, relationship
@@ -10,8 +10,12 @@ from app.services.calculations import (
     calculate_set_volume,
 )
 
+
 class WorkoutSession(Base):
     __tablename__ = "workout_sessions"
+    user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), index=True)
+    workout_date: Mapped[date]
+    notes: Mapped[str] = mapped_column(default="")
 
     id: Mapped[int] = mapped_column(primary_key=True)
 
