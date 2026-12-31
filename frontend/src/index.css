@@ -377,3 +377,25 @@ button:disabled {
     font-size: 0.8rem;
   }
 }
+.preview {
+  display: table;
+  margin: 24px 0 8px;
+}
+.switch button, .sets button {
+  min-height: 44px;
+}
+@media (max-width: 620px) {
+  .sets {
+    grid-template-columns: 26px 1.4fr 1fr 1fr 42px;
+    gap: 5px;
+  }
+  .sets input {
+    appearance: textfield;
+  }
+  .sets input::-webkit-inner-spin-button {
+    appearance: none;
+  }
+  .metric-value {
+    font-size: clamp(1.12rem, 5.5vw, 1.6rem);
+  }
+}

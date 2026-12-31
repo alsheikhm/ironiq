@@ -26,6 +26,7 @@ export async function request<T>(
         : detail || "Could not reach IronIQ. Check that the server is running.",
     );
   }
+  if (json === null) throw new Error("Unexpected server response. Check history before retrying.");
   return json;
 }
 export function useLoad<T>(load: () => Promise<T>) {

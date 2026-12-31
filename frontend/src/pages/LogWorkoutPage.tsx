@@ -1,5 +1,5 @@
-import { useState, useCallback } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { useState, useCallback, useRef } from "react";
+import { Link, useNavigate, useParams, useBlocker, useBeforeUnload } from "react-router-dom";
 import { session, save } from "../api/sessions";
 import { useLoad } from "../api/client";
 import type { WorkoutSession } from "../types/session";
@@ -12,7 +12,7 @@ const exercise = () => ({
   exercise: "",
   sets: [{ weight: "", reps: "", rpe: "" }],
 });
-export default function LogWorkoutPage() {
+export default function LogWorkoutPage({ copy = false }: { copy?: boolean }) {
   const { id } = useParams();
   const load = useCallback(
     () => (id ? session(id) : Promise.resolve(null)),
@@ -22,11 +22,16 @@ export default function LogWorkoutPage() {
   return data === undefined ? (
     <p>{error || "Opening workout…"}</p>
   ) : (
-    <Editor initial={data} />
+    <Editor initial={data} duplicate={copy} />
   );
 }
-function Editor({ initial }: { initial: WorkoutSession | null }) {
+function Editor({ initial, duplicate }: { initial: WorkoutSession | null; duplicate: boolean }) {
   const navigate = useNavigate();
+  const dirty = useRef(false);
+  useBlocker(() => dirty.current && !window.confirm("Discard unsaved changes?"));
+  useBeforeUnload((event) => {
+    if (dirty.current) event.preventDefault();
+  });
   const [items, setItems] = useState(() =>
     initial
       ? initial.exercises.map((ex) => ({
@@ -42,6 +47,7 @@ function Editor({ initial }: { initial: WorkoutSession | null }) {
   const [busy, setBusy] = useState(false);
   const [error, fail] = useState("");
   function change(edit: (copy: typeof items) => void) {
+    dirty.current = true;
     const copy = structuredClone(items);
     edit(copy);
     setItems(copy);
@@ -49,13 +55,15 @@ function Editor({ initial }: { initial: WorkoutSession | null }) {
   return (
     <form
       className="stack narrow"
+      onChange={() => { dirty.current = true; }}
       onSubmit={async (e) => {
         e.preventDefault();
+        if (busy) return;
         const fields = new FormData(e.currentTarget);
         setBusy(true);
         fail("");
         try {
-          await save(
+          const saved = await save(
             {
               name: String(fields.get("name")),
               notes: String(fields.get("notes")),
@@ -69,16 +77,17 @@ function Editor({ initial }: { initial: WorkoutSession | null }) {
                 })),
               })),
             },
-            initial?.id.toString(),
+            duplicate ? undefined : initial?.id.toString(),
           );
-          navigate("/workouts/history");
+          dirty.current = false;
+          navigate("/workouts/history", { replace: true, state: { saved: saved.id } });
         } catch (e) {
           fail((e as Error).message);
           setBusy(false);
         }
       }}
     >
-      <h1>{initial ? "Edit workout" : "Log workout"}</h1>
+      <h1>{duplicate ? "Duplicate workout" : initial ? "Edit workout" : "Log workout"}</h1>
       <div className="card stack">
         <div className="pair">
           <label>
@@ -97,7 +106,7 @@ function Editor({ initial }: { initial: WorkoutSession | null }) {
               name="date"
               type="date"
               required
-              defaultValue={initial?.workout_date ?? today()}
+              defaultValue={duplicate ? today() : initial?.workout_date ?? today()}
               max={today()}
             />
           </label>
@@ -159,6 +168,7 @@ function Editor({ initial }: { initial: WorkoutSession | null }) {
                     k + " for exercise " + (i + 1) + " set " + (j + 1)
                   }
                   type="number"
+                  inputMode={k === "reps" ? "numeric" : "decimal"}
                   value={s[k]}
                   required
                   step={k === "reps" ? 1 : 0.5}
@@ -174,7 +184,7 @@ function Editor({ initial }: { initial: WorkoutSession | null }) {
               <button
                 className="quiet"
                 type="button"
-                aria-label={"Remove set " + (j + 1)}
+                aria-label={"Remove set " + (j + 1) + " from exercise " + (i + 1)}
                 disabled={ex.sets.length === 1}
                 onClick={() => change((c) => c[i].sets.splice(j, 1))}
               >
@@ -198,7 +208,7 @@ function Editor({ initial }: { initial: WorkoutSession | null }) {
         type="button"
         className="quiet"
         disabled={items.length >= 40}
-        onClick={() => setItems([...items, exercise()])}
+        onClick={() => change((c) => c.push(exercise()))}
       >
         + Add exercise
       </button>
@@ -206,7 +216,7 @@ function Editor({ initial }: { initial: WorkoutSession | null }) {
       <div className="row">
         <Link to="/workouts/history">Cancel</Link>
         <button disabled={busy}>
-          {initial ? "Save changes" : "Save workout"}
+          {initial && !duplicate ? "Save changes" : "Save workout"}
         </button>
       </div>
     </form>

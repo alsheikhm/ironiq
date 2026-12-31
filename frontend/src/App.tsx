@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
 import {
+  Link,
   Navigate,
   Route,
   Routes,
@@ -42,6 +43,8 @@ function AccountForm({
           <p>
             Log your lifts, track personal records and plan your next session.
           </p>
+          <Link className="button preview" to="/demo">Try demo →</Link>
+          <small>Read-only · 23 synthetic workouts</small>
         </div>
       )}
       <form
@@ -169,13 +172,20 @@ export default function App() {
   const [user, setUser] = useState<Account | null>();
   const [error, fail] = useState("");
   const { pathname } = useLocation();
+  const [demoOnly, setDemoOnly] = useState(false);
+  const isDemo = pathname === "/demo" || demoOnly;
   useEffect(() => {
     let active = true;
     function expired() {
       if (active) setUser(null);
     }
+    if (isDemo) return;
     window.addEventListener("signedout", expired);
-    request<Account>("auth/me")
+    request<{ demo_only: boolean }>("config")
+      .then(({ demo_only }) => {
+        if (demo_only && active) setDemoOnly(true);
+        return demo_only || !active ? null : request<Account>("auth/me");
+      })
       .then((u) => {
         if (active) setUser(u);
       })
@@ -186,10 +196,16 @@ export default function App() {
       active = false;
       window.removeEventListener("signedout", expired);
     };
-  }, []);
+  }, [isDemo]);
   useEffect(() => {
     window.scrollTo(0, 0);
   }, [pathname]);
+  if (isDemo) return (
+    <>
+      <header><div className="bar"><Brand />{demoOnly ? <a href="https://github.com/alsheikhm/ironiq">Source code →</a> : <Link to="/">Exit demo →</Link>}</div></header>
+      <main><DashboardPage name="Alex" demo /></main>
+    </>
+  );
   if (user === undefined) return <main>{error || "Opening IronIQ…"}</main>;
   if (!user)
     return (
@@ -211,6 +227,7 @@ export default function App() {
             path="/workouts/:id/edit"
             element={<LogWorkoutPage key={pathname} />}
           />
+          <Route path="/workouts/:id/copy" element={<LogWorkoutPage key={pathname} copy />} />
           <Route path="/workouts/history" element={<WorkoutHistoryPage />} />
           <Route
             path="/profile"

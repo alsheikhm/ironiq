@@ -19,7 +19,7 @@ export default function ProgressChart({
 }) {
   const data = [...sessions].reverse().flatMap((s) => {
     const sets = s.exercises
-      .filter((e) => e.exercise.toLowerCase() === exercise.toLowerCase())
+      .filter((e) => e.exercise.trim().toLowerCase() === exercise.trim().toLowerCase())
       .flatMap((e) => e.sets);
     if (!sets.length) return [];
     return [

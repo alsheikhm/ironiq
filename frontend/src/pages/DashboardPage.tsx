@@ -2,15 +2,17 @@ import { lazy, Suspense, useCallback, useState } from "react";
 import { Link } from "react-router-dom";
 import MetricCard from "../components/MetricCard";
 import { useLoad } from "../api/client";
-import { sessions } from "../api/sessions";
-import { summary } from "../api/analytics";
+import type { Recommendation } from "../types/recommendation";
+import { overview, demoOverview } from "../api/analytics";
 import { recommendation } from "../api/recommendations";
 const ProgressChart = lazy(() => import("../components/ProgressChart"));
-const overview = () => Promise.all([summary(), sessions()]);
 function Plan({ lift }: { lift: string }) {
   const load = useCallback(() => recommendation(lift), [lift]);
   const { data, error } = useLoad(load);
   if (!data) return <p>{error || "Checking recent sets…"}</p>;
+  return <Suggestion lift={lift} data={data} />;
+}
+function Suggestion({lift, data}: {lift: string; data: Recommendation}) {
   const f = data.forecast;
   return (
     <aside className="card dark stack">
@@ -35,36 +37,38 @@ function Plan({ lift }: { lift: string }) {
             " of " +
             f.required +
             " sessions logged for model evaluation."
-          : "Evaluated on the latest " + f.test_size + " sessions."}
+          : f.sessions + " sessions (minimum " + f.required + "). Compared on the latest " + f.test_size + "."}
       </small>
       {f.test_size && (
         <details>
           <summary>Forecast accuracy</summary>
           <p>
             Average absolute error in lb · Ridge {f.mae}, last session{" "}
-            {f.baseline_mae}. Ridge RMSE {f.rmse} lb. Lower is better.
+            {f.baseline_mae}. RMSE gives more weight to large misses · Ridge{" "}
+            {f.rmse}, last session {f.baseline_rmse} lb. Lower is better.
+            These sessions help choose the method. Future errors may differ.
           </p>
         </details>
       )}
     </aside>
   );
 }
-export default function DashboardPage({ name }: { name: string }) {
-  const { data, error } = useLoad(overview);
+export default function DashboardPage({ name, demo = false }: { name: string; demo?: boolean }) {
+  const { data, error } = useLoad(demo ? demoOverview : overview);
   const [choice, select] = useState("");
   const [volume, toggle] = useState(false);
   if (!data) return <p>{error || "Loading training data…"}</p>;
-  const [stats, rows] = data;
+  const {stats, rows, plans} = data;
   const records = stats.personal_records;
   const lift = choice || records[0]?.exercise;
   return (
     <div className="stack">
       <div className="row">
         <div>
-          <div className="tag">Training overview</div>
+          <div className="tag">{demo ? "Read-only demo · Synthetic workouts" : "Training overview"}</div>
           <h1>Welcome, {name}</h1>
         </div>
-        <Link to="/workouts/history">View history →</Link>
+        {!demo && <Link to="/workouts/history">View history →</Link>}
       </div>
       <div className="metrics">
         <MetricCard title="Total workouts" value={stats.total_workouts} />
@@ -117,10 +121,10 @@ export default function DashboardPage({ name }: { name: string }) {
               <small>
                 {volume
                   ? "Total weight lifted per workout in pounds, summed across all sets."
-                  : "Best estimated one-rep max per workout in pounds, calculated from weight and reps."}
+                  : "Best estimated one-rep max per workout in pounds, based on weight and reps. High-rep estimates are less reliable."}
               </small>
             </section>
-            <Plan key={lift} lift={lift} />
+            {plans ? <Suggestion lift={lift} data={plans[lift]} /> : <Plan key={lift} lift={lift} />}
           </div>
           <section className="card">
             <h2>Personal records</h2>

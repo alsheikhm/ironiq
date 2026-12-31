@@ -25,3 +25,6 @@ ml/data/processed/
 
 # Local editor settings
 .vscode/
+*.dump
+.env.*
+!.env.example

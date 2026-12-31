@@ -13,6 +13,7 @@ export interface Recommendation {
     test_size?: number;
     mae?: number;
     rmse?: number;
+    baseline_rmse?: number;
     baseline_mae?: number;
   };
 }

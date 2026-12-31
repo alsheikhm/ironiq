@@ -1,9 +1,10 @@
 import { useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import { useLoad } from "../api/client";
 import { sessions, remove } from "../api/sessions";
 export default function WorkoutHistoryPage() {
   const { data, error, setData } = useLoad(sessions);
+  const { state } = useLocation();
   const [query, search] = useState("");
   const [from, start] = useState("");
   const [to, end] = useState("");
@@ -20,6 +21,7 @@ export default function WorkoutHistoryPage() {
   return (
     <div className="narrow stack">
       <h1>Workout history</h1>
+      {state?.saved && data.some(s => s.id === state.saved) && <p role="status">Workout saved.</p>}
       <div className="card stack">
         <label>
           Search
@@ -48,6 +50,11 @@ export default function WorkoutHistoryPage() {
             />
           </label>
         </div>
+        {(query || from || to) && (
+          <button className="quiet" onClick={() => { search(""); start(""); end(""); }}>
+            Clear filters
+          </button>
+        )}
       </div>
       {problem && <p role="alert">{problem}</p>}
       {!results.length && (
@@ -83,6 +90,7 @@ export default function WorkoutHistoryPage() {
           {s.notes && <p className="notes">{s.notes}</p>}
           <div className="row">
             <Link to={"/workouts/" + s.id + "/edit"}>Edit workout</Link>
+            <Link to={"/workouts/" + s.id + "/copy"}>Duplicate</Link>
             <button
               className="quiet danger"
               onClick={async () => {

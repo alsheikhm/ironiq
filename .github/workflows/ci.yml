@@ -39,4 +39,5 @@ jobs:
           docker run -d --name iron-web --network host -e DATABASE_URL ironiq
           trap 'docker logs iron-web && docker rm -f iron-web' EXIT
           curl --retry 12 --retry-delay 2 --retry-connrefused --fail http://127.0.0.1:8000/health
-          python tests/browser.py
+          docker exec iron-web sh -c 'test ! -e /app/backend/.env && test ! -e /app/backend/.venv && test ! -e /app/.ironiq-private'
+          IRON_BROWSER_URL=http://127.0.0.1:8000 python tests/browser.py

@@ -14,4 +14,4 @@ COPY backend/ ./
 COPY --from=ui /app/frontend/dist /app/frontend/dist
 USER iron
 EXPOSE 8000
-CMD ["sh","-c","python -m alembic upgrade head && exec python -m uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8000}"]
+CMD ["sh","-c","python -m alembic upgrade head && exec python -m uvicorn app.main:app --no-access-log --host 0.0.0.0 --port ${PORT:-8000}"]
