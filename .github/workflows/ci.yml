@@ -32,3 +32,11 @@ jobs:
           python -m pytest -q
         working-directory: backend
       - run: docker build -t ironiq .
+      - name: Run browser flow against the container
+        run: |
+          python -m pip install playwright
+          python -m playwright install --with-deps chromium
+          docker run -d --name iron-web --network host -e DATABASE_URL ironiq
+          trap 'docker logs iron-web && docker rm -f iron-web' EXIT
+          curl --retry 12 --retry-delay 2 --retry-connrefused --fail http://127.0.0.1:8000/health
+          python tests/browser.py

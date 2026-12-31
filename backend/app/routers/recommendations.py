@@ -1,3 +1,4 @@
+from app.schemas.recommendation import RecommendationResponse
 from fastapi import APIRouter, Depends, HTTPException
 from app.routers.auth import current_user
 from app.routers.sessions import get_sessions
@@ -10,8 +11,12 @@ from app.services.recommendations import (
 router = APIRouter(prefix="/api/recommendations", tags=["recommendations"])
 
 
-@router.get("")
-@router.get("/{exercise}")
+@router.get("", response_model=RecommendationResponse, response_model_exclude_none=True)
+@router.get(
+    "/{exercise}",
+    response_model=RecommendationResponse,
+    response_model_exclude_none=True,
+)
 def get_recommendation(
     exercise: str, sessions=Depends(get_sessions), user=Depends(current_user)
 ):

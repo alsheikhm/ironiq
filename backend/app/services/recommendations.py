@@ -4,7 +4,7 @@ def calculate_recommended_weight(
     increment: float = 5,
 ) -> float:
     if rpe <= 8:
-        return round(current_weight + increment, 1)
+        return min(10000, round(current_weight + increment, 1))
 
     if rpe <= 9:
         return round(current_weight, 1)
