@@ -3,11 +3,7 @@ interface MetricCardProps {
   value: string | number;
 }
 
-
-function MetricCard({
-  title,
-  value,
-}: MetricCardProps) {
+function MetricCard({ title, value }: MetricCardProps) {
   return (
     <section className="metric-card">
       <h3>{title}</h3>
@@ -15,6 +11,5 @@ function MetricCard({
     </section>
   );
 }
-
 
 export default MetricCard;

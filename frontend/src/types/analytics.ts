@@ -5,7 +5,6 @@ export interface PersonalRecord {
   estimated_1rm: number;
 }
 
-
 export interface AnalyticsSummary {
   total_workouts: number;
   workouts_this_week: number;

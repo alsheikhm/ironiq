@@ -1,664 +1,214 @@
-import {
-  useState,
-  type FormEvent,
-} from "react";
-
-import { createSession } from "../api/sessions";
-
-import type {
-  WorkoutSession,
-  WorkoutSessionCreate,
-} from "../types/session";
-
-import {
-  getRecommendation,
-} from "../api/recommendations";
-
-import type {
-  Recommendation,
-} from "../types/recommendation";
-
-interface SetFormData {
-  weight: string;
-  reps: string;
-  rpe: string;
-}
-
-
-interface ExerciseFormData {
-  exercise: string;
-  sets: SetFormData[];
-}
-
-
-function createEmptySet(): SetFormData {
-  return {
-    weight: "",
-    reps: "",
-    rpe: "",
-  };
-}
-
-
-function createEmptyExercise(): ExerciseFormData {
-  return {
-    exercise: "",
-    sets: [createEmptySet()],
-  };
-}
-
-
-function LogWorkoutPage() {
-  const [sessionName, setSessionName] =
-    useState("");
-
-  const [exercises, setExercises] =
-    useState<ExerciseFormData[]>([
-      createEmptyExercise(),
-    ]);
-
-  const [savedSession, setSavedSession] =
-    useState<WorkoutSession | null>(null);
-
-  const [error, setError] =
-    useState("");
-
-  const [isSubmitting, setIsSubmitting] =
-    useState(false);
-
-  const [
-    recommendations,
-    setRecommendations,
-  ] = useState<Recommendation[]>([]);
-
-  function updateExerciseName(
-    exerciseIndex: number,
-    value: string
-  ) {
-    setExercises((currentExercises) =>
-      currentExercises.map(
-        (exercise, index) =>
-          index === exerciseIndex
-            ? {
-                ...exercise,
-                exercise: value,
-              }
-            : exercise
-      )
-    );
-  }
-
-
-  function updateSetField(
-    exerciseIndex: number,
-    setIndex: number,
-    field: keyof SetFormData,
-    value: string
-  ) {
-    setExercises((currentExercises) =>
-      currentExercises.map(
-        (exercise, currentExerciseIndex) => {
-          if (
-            currentExerciseIndex !==
-            exerciseIndex
-          ) {
-            return exercise;
-          }
-
-          return {
-            ...exercise,
-            sets: exercise.sets.map(
-              (workoutSet, currentSetIndex) =>
-                currentSetIndex === setIndex
-                  ? {
-                      ...workoutSet,
-                      [field]: value,
-                    }
-                  : workoutSet
-            ),
-          };
-        }
-      )
-    );
-  }
-
-
-  function addSet(
-    exerciseIndex: number
-  ) {
-    setExercises((currentExercises) =>
-      currentExercises.map(
-        (exercise, index) =>
-          index === exerciseIndex
-            ? {
-                ...exercise,
-                sets: [
-                  ...exercise.sets,
-                  createEmptySet(),
-                ],
-              }
-            : exercise
-      )
-    );
-  }
-
-
-  function removeSet(
-    exerciseIndex: number,
-    setIndex: number
-  ) {
-    setExercises((currentExercises) =>
-      currentExercises.map(
-        (exercise, index) => {
-          if (index !== exerciseIndex) {
-            return exercise;
-          }
-
-          if (exercise.sets.length === 1) {
-            return exercise;
-          }
-
-          return {
-            ...exercise,
-            sets: exercise.sets.filter(
-              (_, currentSetIndex) =>
-                currentSetIndex !== setIndex
-            ),
-          };
-        }
-      )
-    );
-  }
-
-
-  function addExercise() {
-    setExercises((currentExercises) => [
-      ...currentExercises,
-      createEmptyExercise(),
-    ]);
-  }
-
-
-  function removeExercise(
-    exerciseIndex: number
-  ) {
-    if (exercises.length === 1) {
-      return;
-    }
-
-    setExercises((currentExercises) =>
-      currentExercises.filter(
-        (_, index) =>
-          index !== exerciseIndex
-      )
-    );
-  }
-
-
-  async function handleSubmit(
-    event: FormEvent<HTMLFormElement>
-  ) {
-    event.preventDefault();
-
-    if (sessionName.trim() === "") {
-      setError(
-        "Please enter a workout name."
-      );
-      return;
-    }
-
-    for (const exercise of exercises) {
-      if (exercise.exercise.trim() === "") {
-        setError(
-          "Every exercise needs a name."
-        );
-        return;
-      }
-
-      for (const workoutSet of exercise.sets) {
-        const weight =
-          Number(workoutSet.weight);
-
-        const reps =
-          Number(workoutSet.reps);
-
-        const rpe =
-          Number(workoutSet.rpe);
-
-        if (weight <= 0) {
-          setError(
-            "Every set needs a weight greater than 0."
-          );
-          return;
-        }
-
-        if (reps <= 0) {
-          setError(
-            "Every set needs at least 1 rep."
-          );
-          return;
-        }
-
-        if (rpe < 1 || rpe > 10) {
-          setError(
-            "Every set needs an RPE between 1 and 10."
-          );
-          return;
-        }
-      }
-    }
-
-
-    const sessionData: WorkoutSessionCreate = {
-      name: sessionName.trim(),
-
-      exercises: exercises.map(
-        (exercise) => ({
-          exercise:
-            exercise.exercise.trim(),
-
-          sets: exercise.sets.map(
-            (workoutSet) => ({
-              weight:
-                Number(workoutSet.weight),
-
-              reps:
-                Number(workoutSet.reps),
-
-              rpe:
-                Number(workoutSet.rpe),
-            })
-          ),
-        })
-      ),
-    };
-
-
-    setError("");
-    setIsSubmitting(true);
-
-
-    try {
-      const newSession =
-        await createSession(sessionData);
-
-      setSavedSession(newSession);
-
-      try {
-        const nextRecommendations =
-          await Promise.all(
-            newSession.exercises.map(
-              (exercise) =>
-                getRecommendation(
-                  exercise.exercise
-                )
-            )
-          );
-
-        setRecommendations(
-          nextRecommendations
-        );
-      } catch {
-        setRecommendations([]);
-      }
-
-      setSessionName("");
-
-      setExercises([
-        createEmptyExercise(),
-      ]);
-    } catch {
-      setError(
-        "Unable to save workout. Make sure the backend server is running."
-      );
-    } finally {
-      setIsSubmitting(false);
-    }
-  }
-
-
-  return (
-    <main>
-      <h2>Log Workout</h2>
-
-      <p>
-        Record a complete workout with
-        exercises and individual sets.
-      </p>
-
-
-      <form
-        className="session-form"
-        onSubmit={handleSubmit}
-      >
-        <div>
-          <label htmlFor="session-name">
-            Workout Name
-          </label>
-
-          <input
-            id="session-name"
-            type="text"
-            placeholder="Push Day"
-            value={sessionName}
-            onChange={(event) =>
-              setSessionName(
-                event.target.value
-              )
-            }
-          />
-        </div>
-
-
-        {exercises.map(
-          (exercise, exerciseIndex) => (
-            <section
-              className="exercise-editor"
-              key={exerciseIndex}
-            >
-              <div className="exercise-header">
-                <h3>
-                  Exercise {exerciseIndex + 1}
-                </h3>
-
-                <button
-                  type="button"
-                  className="secondary-button"
-                  disabled={
-                    exercises.length === 1
-                  }
-                  onClick={() =>
-                    removeExercise(
-                      exerciseIndex
-                    )
-                  }
-                >
-                  Remove Exercise
-                </button>
-              </div>
-
-
-              <div>
-                <label
-                  htmlFor={
-                    `exercise-${exerciseIndex}`
-                  }
-                >
-                  Exercise Name
-                </label>
-
-                <input
-                  id={
-                    `exercise-${exerciseIndex}`
-                  }
-                  type="text"
-                  placeholder="Bench Press"
-                  value={
-                    exercise.exercise
-                  }
-                  onChange={(event) =>
-                    updateExerciseName(
-                      exerciseIndex,
-                      event.target.value
-                    )
-                  }
-                />
-              </div>
-
-
-              <div className="sets-list">
-                {exercise.sets.map(
-                  (
-                    workoutSet,
-                    setIndex
-                  ) => (
-                    <div
-                      className="set-row"
-                      key={setIndex}
-                    >
-                      <span className="set-number">
-                        Set {setIndex + 1}
-                      </span>
-
-
-                      <div>
-                        <label
-                          htmlFor={
-                            `weight-${exerciseIndex}-${setIndex}`
-                          }
-                        >
-                          Weight
-                        </label>
-
-                        <input
-                          id={
-                            `weight-${exerciseIndex}-${setIndex}`
-                          }
-                          type="number"
-                          min="0"
-                          step="0.5"
-                          placeholder="185"
-                          value={
-                            workoutSet.weight
-                          }
-                          onChange={(event) =>
-                            updateSetField(
-                              exerciseIndex,
-                              setIndex,
-                              "weight",
-                              event.target.value
-                            )
-                          }
-                        />
-                      </div>
-
-
-                      <div>
-                        <label
-                          htmlFor={
-                            `reps-${exerciseIndex}-${setIndex}`
-                          }
-                        >
-                          Reps
-                        </label>
-
-                        <input
-                          id={
-                            `reps-${exerciseIndex}-${setIndex}`
-                          }
-                          type="number"
-                          min="1"
-                          placeholder="8"
-                          value={
-                            workoutSet.reps
-                          }
-                          onChange={(event) =>
-                            updateSetField(
-                              exerciseIndex,
-                              setIndex,
-                              "reps",
-                              event.target.value
-                            )
-                          }
-                        />
-                      </div>
-
-
-                      <div>
-                        <label
-                          htmlFor={
-                            `rpe-${exerciseIndex}-${setIndex}`
-                          }
-                        >
-                          RPE
-                        </label>
-
-                        <input
-                          id={
-                            `rpe-${exerciseIndex}-${setIndex}`
-                          }
-                          type="number"
-                          min="1"
-                          max="10"
-                          step="0.5"
-                          placeholder="8"
-                          value={
-                            workoutSet.rpe
-                          }
-                          onChange={(event) =>
-                            updateSetField(
-                              exerciseIndex,
-                              setIndex,
-                              "rpe",
-                              event.target.value
-                            )
-                          }
-                        />
-                      </div>
-
-
-                      <button
-                        type="button"
-                        className="secondary-button"
-                        disabled={
-                          exercise.sets.length ===
-                          1
-                        }
-                        onClick={() =>
-                          removeSet(
-                            exerciseIndex,
-                            setIndex
-                          )
-                        }
-                      >
-                        Remove
-                      </button>
-                    </div>
-                  )
-                )}
-              </div>
-
-
-              <button
-                type="button"
-                className="secondary-button"
-                onClick={() =>
-                  addSet(exerciseIndex)
-                }
-              >
-                + Add Set
-              </button>
-            </section>
-          )
-        )}
-
-
-        <button
-          type="button"
-          className="secondary-button"
-          onClick={addExercise}
-        >
-          + Add Exercise
-        </button>
-
-
-        {error && (
-          <p className="error-message">
-            {error}
-          </p>
-        )}
-
-
-        <button
-          type="submit"
-          disabled={isSubmitting}
-        >
-          {isSubmitting
-            ? "Saving..."
-            : "Save Workout"}
-        </button>
-      </form>
-
-
-      {savedSession && (
-        <section className="success-card">
-          <h3>Workout Saved</h3>
-
-          <h4>{savedSession.name}</h4>
-
-          <p>
-            {savedSession.exercises.length}{" "}
-            exercise
-            {savedSession.exercises.length ===
-            1
-              ? ""
-              : "s"}
-          </p>
-
-          {savedSession.exercises.map(
-            (exercise) => (
-              <div key={exercise.id}>
-                <strong>
-                  {exercise.exercise}
-                </strong>
-
-                <p>
-                  {exercise.sets.length} set
-                  {exercise.sets.length === 1
-                    ? ""
-                    : "s"}
-                </p>
-              </div>
-            )
-          )}
-
-          {recommendations.length > 0 && (
-            <section>
-              <h3>
-                Next Session Recommendations
-              </h3>
-
-              {recommendations.map(
-                (recommendation) => (
-                  <div
-                    key={
-                      recommendation.exercise
-                    }
-                  >
-                    <h4>
-                      {recommendation.exercise}
-                    </h4>
-
-                    <p>
-                      Current Top Set:{" "}
-                      {
-                        recommendation.current_weight
-                      }{" "}
-                      lb × {recommendation.reps}
-                    </p>
-
-                    <p>
-                      Recommended Weight:{" "}
-                      {
-                        recommendation
-                          .recommended_weight
-                      }{" "}
-                      lb
-                    </p>
-
-                    <p>
-                      {recommendation.reason}
-                    </p>
-                  </div>
-                )
-              )}
-            </section>
-          )}
-        </section>
-      )}
-    </main>
+import { useState, useCallback } from "react";
+import { Link, useNavigate, useParams } from "react-router-dom";
+import { session, save } from "../api/sessions";
+import { useLoad } from "../api/client";
+import type { WorkoutSession } from "../types/session";
+
+const today = () =>
+  new Intl.DateTimeFormat("sv-SE", { timeZone: "America/Chicago" }).format(
+    new Date(),
+  );
+const exercise = () => ({
+  exercise: "",
+  sets: [{ weight: "", reps: "", rpe: "" }],
+});
+export default function LogWorkoutPage() {
+  const { id } = useParams();
+  const load = useCallback(
+    () => (id ? session(id) : Promise.resolve(null)),
+    [id],
+  );
+  const { data, error } = useLoad<WorkoutSession | null>(load);
+  return data === undefined ? (
+    <p>{error || "Opening workout…"}</p>
+  ) : (
+    <Editor initial={data} />
   );
 }
-
-
-export default LogWorkoutPage;
+function Editor({ initial }: { initial: WorkoutSession | null }) {
+  const navigate = useNavigate();
+  const [items, setItems] = useState(() =>
+    initial
+      ? initial.exercises.map((ex) => ({
+          exercise: ex.exercise,
+          sets: ex.sets.map((s) => ({
+            weight: String(s.weight),
+            reps: String(s.reps),
+            rpe: String(s.rpe),
+          })),
+        }))
+      : [exercise()],
+  );
+  const [busy, setBusy] = useState(false);
+  const [error, fail] = useState("");
+  function change(edit: (copy: typeof items) => void) {
+    const copy = structuredClone(items);
+    edit(copy);
+    setItems(copy);
+  }
+  return (
+    <form
+      className="stack narrow"
+      onSubmit={async (e) => {
+        e.preventDefault();
+        const fields = new FormData(e.currentTarget);
+        setBusy(true);
+        fail("");
+        try {
+          await save(
+            {
+              name: String(fields.get("name")),
+              notes: String(fields.get("notes")),
+              workout_date: String(fields.get("date")),
+              exercises: items.map((ex) => ({
+                exercise: ex.exercise,
+                sets: ex.sets.map((s) => ({
+                  weight: Number(s.weight),
+                  reps: Number(s.reps),
+                  rpe: Number(s.rpe),
+                })),
+              })),
+            },
+            initial?.id.toString(),
+          );
+          navigate("/workouts/history");
+        } catch (e) {
+          fail((e as Error).message);
+          setBusy(false);
+        }
+      }}
+    >
+      <h1>{initial ? "Edit workout" : "Log workout"}</h1>
+      <div className="card stack">
+        <div className="pair">
+          <label>
+            Workout name
+            <input
+              name="name"
+              required
+              maxLength={100}
+              defaultValue={initial?.name}
+              placeholder="Upper body"
+            />
+          </label>
+          <label>
+            Training date
+            <input
+              name="date"
+              type="date"
+              required
+              defaultValue={initial?.workout_date ?? today()}
+              max={today()}
+            />
+          </label>
+        </div>
+        <label>
+          Notes
+          <textarea
+            name="notes"
+            maxLength={2000}
+            defaultValue={initial?.notes}
+            placeholder="How did the session feel?"
+          />
+        </label>
+      </div>
+      <small>
+        Rate perceived exertion (RPE) from 1 to 10. At 8 you could do about two
+        more reps. At 10 you have none left.
+      </small>
+      {items.map((ex, i) => (
+        <section className="card stack" key={i}>
+          <div className="row">
+            <label>
+              Exercise {i + 1}
+              <input
+                required
+                maxLength={100}
+                value={ex.exercise}
+                placeholder="Bench press"
+                onChange={(e) =>
+                  change((c) => {
+                    c[i].exercise = e.target.value;
+                  })
+                }
+              />
+            </label>
+            {items.length > 1 && (
+              <button
+                className="quiet danger"
+                type="button"
+                onClick={() => change((c) => c.splice(i, 1))}
+              >
+                Remove
+              </button>
+            )}
+          </div>
+          <div className="sets">
+            <small>Set</small>
+            <small>Lb</small>
+            <small>Reps</small>
+            <small>RPE</small>
+          </div>
+          {ex.sets.map((s, j) => (
+            <div key={j} className="sets">
+              <b>{j + 1}</b>
+              {(["weight", "reps", "rpe"] as const).map((k) => (
+                <input
+                  key={k}
+                  aria-label={
+                    k + " for exercise " + (i + 1) + " set " + (j + 1)
+                  }
+                  type="number"
+                  value={s[k]}
+                  required
+                  step={k === "reps" ? 1 : 0.5}
+                  min={k === "weight" ? 0.5 : 1}
+                  max={k === "weight" ? 10000 : k === "reps" ? 100 : 10}
+                  onChange={(e) =>
+                    change((c) => {
+                      c[i].sets[j][k] = e.target.value;
+                    })
+                  }
+                />
+              ))}
+              <button
+                className="quiet"
+                type="button"
+                aria-label={"Remove set " + (j + 1)}
+                disabled={ex.sets.length === 1}
+                onClick={() => change((c) => c[i].sets.splice(j, 1))}
+              >
+                ×
+              </button>
+            </div>
+          ))}
+          <button
+            type="button"
+            className="quiet"
+            disabled={ex.sets.length >= 50}
+            onClick={() =>
+              change((c) => c[i].sets.push({ ...ex.sets[ex.sets.length - 1] }))
+            }
+          >
+            + Add set
+          </button>
+        </section>
+      ))}
+      <button
+        type="button"
+        className="quiet"
+        disabled={items.length >= 40}
+        onClick={() => setItems([...items, exercise()])}
+      >
+        + Add exercise
+      </button>
+      {error && <p role="alert">{error}</p>}
+      <div className="row">
+        <Link to="/workouts/history">Cancel</Link>
+        <button disabled={busy}>
+          {initial ? "Save changes" : "Save workout"}
+        </button>
+      </div>
+    </form>
+  );
+}
