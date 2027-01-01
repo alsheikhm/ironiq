@@ -1,36 +1,72 @@
 # IronIQ
 
-A strength journal that connects a set you logged today to your next workout. Track sets, compare lifts over time and see whether a personalized forecast beats repeating your last result.
+IronIQ helps lifters log workouts, track personal records and plan their next session. It uses the effort you report to suggest a working weight. For each lift, it also tests whether a regression model can forecast your next estimated one-rep max more accurately than repeating your last result.
 
-![IronIQ dashboard with training totals, bench press trend, working set and estimated max](docs/dashboard.png)
+[Run locally](#run-locally) · [Forecast evaluation](docs/evaluation.md) · [Setup and migration](docs/setup.md) · [Test workflow](.github/workflows/ci.yml)
 
-[Mobile view](docs/mobile.png) · Both screenshots use 23 synthetic workouts.
+![IronIQ dashboard showing the bench press trend, next working set and personal records](docs/dashboard.png)
 
-## Try it
+[Mobile view](docs/mobile.png) · Both screenshots use synthetic training data.
 
-With Docker Compose installed, run this in the repository root.
+## Run locally
+
+With Git and Docker Compose installed, run the following in a terminal.
 
 ```sh
+git clone https://github.com/alsheikhm/ironiq.git
+cd ironiq
 docker compose up --build
 ```
 
-Open the [read-only demo](http://127.0.0.1:8000/demo) to explore 23 synthetic sessions without credentials. [Create a local account](http://127.0.0.1:8000) to log your own workouts. Compose starts a separate PostgreSQL 16 database with a persistent volume. Stop with Ctrl+C and run `docker compose down` to remove the containers. Keep the volume to retain your data. The included password is for isolated local development only.
+If you already have the repository, run just the last command from its root. Once the containers start, open one of these local pages.
 
-**Already have workouts in Postgres.app?** Use the [Mac setup, backup and migration guide](docs/setup.md) for an existing database. It also covers manual commands, ownership assignment, testing and hosting.
+- **[Read-only demo](http://127.0.0.1:8000/demo)** — Explore 23 synthetic workouts without signing in. Switch between bench press, barbell row and overhead press. Open **Forecast accuracy** to compare the two prediction methods.
+- **[Personal journal](http://127.0.0.1:8000/)** — Create an account, log a workout and set your preferred weight increment in Profile.
+- **[Interactive API reference](http://127.0.0.1:8000/docs)** — Inspect request schemas and responses. Write requests require the `X-IronIQ: 1` header, which the React client adds automatically.
 
-## What to explore
+Compose runs PostgreSQL 16 in a separate container. Its credentials are for local development only. Press Ctrl+C and run `docker compose down` to stop the stack. Keep the named volume to retain workouts.
 
-1. Log Bench press at 185 lb for 8 reps with RPE 8. RPE means perceived effort on a 1–10 scale. Add another set or exercise, a training date and notes.
-2. Search by name, lift or notes and filter by inclusive dates. Duplicate a workout to reuse its sets. Edit a set and check how the chart and personal record respond.
-3. Switch between volume and estimated one-rep max (1RM). Weekly totals begin Monday in Chicago. Weight is in pounds. Exercise matching ignores case and surrounding spaces.
-4. Change your increment in Profile. With the default 5 lb increment, that first set suggests 190 lb for 8 reps. The separately displayed estimated max is 234.3 lb.
+**Using an existing Postgres.app database?** Follow the [macOS setup and backup guide](docs/setup.md) before migrating. Workouts from the original single-user schema stay unassigned until a local administrator confirms ownership.
 
-## How the numbers work
+## From one set to the next
 
-- **Volume** sums weight × reps. A single rep uses the recorded weight as its estimated max. Multiple reps use the Epley estimate, weight × (1 + reps / 30). High-rep estimates can be unreliable.
-- **Working set** uses the best estimated set from the latest session for a lift. Session ID breaks same-day ties. Equal estimated maxima favor higher RPE, then the first set in logging order. RPE at or below 8 adds one increment, above 8 through 9 holds, and above 9 subtracts one increment when the result stays positive. This is a rule. Adjust based on actual readiness.
-- **Forecast** estimates the next session's best estimated 1RM. Each account and exercise has its own history. Below 20 sessions it repeats the last result. With enough history, pandas constructs features from current best, training volume, average RPE, recent change, days since the previous session and a trailing three-session average.
-- **Evaluation** uses the oldest examples to fit a scaler and Ridge regression to predict the next change. The most recent quarter of labeled examples (at least five) tests one-step predictions. The model must beat the last-value baseline on mean absolute error (MAE) before refitting on all labeled history. A nonpositive forecast also falls back. RMSE gives larger errors more weight. These are model-selection results on a small historical sample, with no independent accuracy claim. See the [synthetic evaluation](docs/evaluation.md) for reproducible results and limitations.
+In the demo, the latest top bench press set is **192 lb × 6 at RPE 8**. RPE is a 1–10 rating of perceived exertion. Here’s how the dashboard gets three different numbers from that training history.
+
+| Dashboard value | Demo result | How IronIQ gets it |
+| --- | ---: | --- |
+| Estimated one-rep max (1RM) for this set | 230.4 lb | The Epley formula gives `192 × (1 + 6/30)`. A single rep uses its recorded weight. |
+| Next working set | 197 lb × 6 | RPE 8 triggers the demo's 5 lb increment, keeping the same rep target. |
+| Forecast for the next session | 236.4 lb | A regression model estimates the change in the best 1RM for this lift from one workout to the next. |
+
+The working-set rule uses the set with the highest estimated 1RM in the latest workout containing that lift. A tie favors the higher RPE, then the first set logged. For workouts on the same date, the higher session ID comes first.
+
+| Top set RPE | Working weight adjustment |
+| --- | --- |
+| 8 or lower | Add one increment, capped at 10,000 lb |
+| Above 8 through 9 | Keep the weight |
+| Above 9 | Subtract one increment if the result stays positive |
+
+### Logging and reviewing workouts
+
+- Log multiple exercises and sets with a training date and notes. Adding a set copies the previous values. Duplicate an entire workout to repeat a session on a new date.
+- Search names, lifts and notes, filter by inclusive dates, and edit or delete workouts. The form warns before discarding unsaved changes.
+- Compare a lift's best estimated 1RM with its training volume over time. Volume sums `weight × reps` across sets. Weeks start on Monday in Chicago.
+- Track personal records by exercise. Matching ignores case and surrounding spaces. Repeated entries for a lift in one workout contribute to the same session total.
+
+## How IronIQ selects a forecast
+
+The baseline predicts that the next workout will match the last one. IronIQ uses this prediction until the user has logged **20 sessions for that exercise**.
+
+1. **Build one row per session.** pandas combines the best estimated 1RM, total volume, mean RPE, change since the previous session, days since that session and a trailing three-session average of the best estimated 1RM.
+2. **Predict the next change.** Each row uses information available through that workout. A scikit-learn pipeline fits `StandardScaler` and Ridge regression (`alpha=5`) on the earlier rows. The predicted change is added to the current best estimate.
+3. **Compare against the baseline.** Both methods predict the same recent sessions in chronological order. IronIQ reserves the last quarter of labeled examples, rounded down, with a minimum of five. The fitted parameters stay fixed during this comparison.
+4. **Select the method.** Ridge must achieve a strictly lower mean absolute error (MAE). If it wins, IronIQ refits it on all labeled examples and forecasts from the latest row. A tie, a higher error or an invalid final estimate falls back to the last result.
+
+In the demo's bench press history, Ridge missed by **2.31 lb** on average over the last five predictions. Repeating the previous result missed by **4.32 lb**. The dashboard also reports root mean squared error (RMSE), which gives large misses more weight.
+
+These synthetic sessions helped choose the method. Measuring accuracy on real lifters would require separate future workouts. High-rep sets and logging errors can also distort the underlying 1RM estimates.
+
+[Forecast implementation](backend/app/services/forecast.py) · [Reproducible synthetic scenarios and results](docs/evaluation.md)
 
 ## Architecture
 
@@ -42,10 +78,10 @@ flowchart LR
   API --> M[pandas and scikit-learn]
 ```
 
-- frontend/src/pages contains the dashboard, workout form and history. Recharts loads on demand. frontend/src/api/client.ts handles HTTP errors and expired logins.
-- backend/app/routers handles accounts, session ownership, analytics and recommendations. Each user can have many logins and workouts. A workout owns ordered exercises and each exercise owns ordered sets. Saving an edit replaces its children in one transaction.
-- backend/app/services contains calculations and forecasting. backend/migrations tracks schema changes with Alembic.
-- Passwords use Argon2. A seven-day HttpOnly cookie carries a random token. PostgreSQL stores a digest. Sign-out invalidates that token. Writes require the X-IronIQ header with value 1. The React client adds it automatically. See [API schemas](http://127.0.0.1:8000/docs) while the API runs.
+- **[Web client](frontend/src/pages)** — React Router handles navigation between the dashboard, workout editor, history and profile. Recharts loads when the progress chart is needed. Vite proxies API calls during development. In the Docker image, FastAPI serves the compiled frontend and API on one origin.
+- **[Accounts](backend/app/routers/auth.py)** — Argon2 hashes passwords. A seven-day HttpOnly cookie holds a random session token. PostgreSQL stores its SHA-256 digest. Signing out invalidates the session.
+- **[Workout storage](backend/app/routers/sessions.py)** — Queries filter by the signed-in user's ID. Each workout contains ordered exercises, each with ordered sets. An edit replaces those child records in one transaction. [Alembic migrations](backend/migrations/versions) manage the schema and indexes.
+- **[Analytics](backend/app/routers/analytics.py)** — The dashboard endpoint returns totals, records and workout history together. The [recommendation endpoint](backend/app/routers/recommendations.py) computes a plan on demand for the selected lift. Both use the account's saved sessions, so corrections to earlier workouts feed into subsequent calculations.
 
 ## Development
 
@@ -59,4 +95,10 @@ After [native setup](docs/setup.md), run these from the repository root. Keep th
 | `make test` | Migrate a dedicated TEST_DATABASE_URL ending in _test, run pytest and ESLint |
 | `make build` | Type-check and bundle the React app |
 
-GitHub Actions exercises PostgreSQL, TypeScript, Docker and a Playwright browser flow. The [operations guide](docs/setup.md) includes local equivalents. The Render example defaults to a read-only demo. Public account hosting would require abuse prevention, recovery, privacy controls, monitoring and tested backups.
+[GitHub Actions](.github/workflows/ci.yml) runs the [backend tests](backend/tests) against PostgreSQL, checks the frontend and builds the Docker image. [Playwright](tests/browser.py) then exercises the running container, including account isolation, workout edits, recovery from a failed save, chart controls and layout checks at eight widths from 320 to 1440 pixels. Use a disposable database for browser tests because they write synthetic accounts and workouts.
+
+## Deployment
+
+The [Render blueprint](render.yaml) sets `DEMO_ONLY=true`. In this mode, FastAPI omits the account and workout routes. The [demo](backend/app/routers/demo.py) generates its data in memory and uses the same analytics and forecast functions as the journal. The container still needs PostgreSQL for migrations and health checks.
+
+Public account hosting would require additional safeguards, including rate limits, account recovery, monitoring and tested backups. The current dashboard loads a user's full history. Pagination and caching forecasts per lift would reduce repeated work for larger journals.
